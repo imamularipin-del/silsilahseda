@@ -166,7 +166,8 @@ main{display:flex;gap:16px;align-items:flex-start}
 const API = 'https://script.google.com/macros/s/AKfycbzYbO8Hbif5p5BLdM1QliAwMtxxFPwpC0q-bVpPiniHNvi1qKfQFN8_eYjloLHWWcrS/exec';
 /* ============================================================== */
 
-let D = [], V = 'tree', KEY = '';
+let D = [], V = 'tree', KEY = '', KEYEXP = 0;
+const KEY_MENIT = 5;   // kunci yang diingat hangus setelah 5 menit tidak dipakai
 const $ = s => document.querySelector(s);
 const by = id => D.find(p => p.id === id);
 const split = s => String(s || '').split(',').filter(Boolean);
@@ -190,11 +191,12 @@ async function load(silent) {
   }
 }
 
-async function needKey() {
-  if (KEY) return true;
-  const { value } = await Swal.fire({title:'Kunci admin', text:'Masukkan kunci untuk mengubah data.', input:'password', showCancelButton:true, confirmButtonText:'Lanjut', cancelButtonText:'Batal'});
+async function needKey(always) {   // always=true: selalu minta kunci (untuk hapus)
+  if (!always && KEY && Date.now() < KEYEXP) return true;
+  KEY = '';
+  const { value } = await Swal.fire({title:'Kunci admin', text: always ? 'Penghapusan selalu meminta kunci admin.' : 'Masukkan kunci untuk mengubah data.', input:'password', showCancelButton:true, confirmButtonText:'Lanjut', cancelButtonText:'Batal'});
   if (!value) return false;
-  KEY = value; return true;
+  KEY = value; KEYEXP = Date.now() + KEY_MENIT * 60000; return true;
 }
 
 async function api(action, person) {
@@ -210,6 +212,7 @@ async function api(action, person) {
   try { r = JSON.parse(txt); }
   catch (e) { throw new Error('Respons server bukan JSON: ' + txt.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)); }
   if (!r.ok) { if (/Kunci/.test(r.msg)) KEY = ''; throw new Error(r.msg); }
+  KEYEXP = Date.now() + KEY_MENIT * 60000;   // diperpanjang selama masih dipakai
   return r;
 }
 
@@ -614,10 +617,10 @@ async function openForm(p = {}) {
 async function del(id) {
   const p = by(id);
   const ok = await Swal.fire({title:'Hapus anggota?', text:`"${p.nama}" akan dihapus permanen.`, icon:'warning', showCancelButton:true, confirmButtonColor:'#b91c1c', confirmButtonText:'Ya, hapus', cancelButtonText:'Batal'});
-  if (!ok.isConfirmed || !(await needKey())) return;
+  if (!ok.isConfirmed || !(await needKey(true))) return;
   busy('Menghapus…');
-  try { await api('delete', {id}); await load(true); Swal.close(); toast('success', 'Data berhasil dihapus'); }
-  catch (e) { Swal.fire('Gagal menghapus', e.message, 'error'); }
+  try { await api('delete', {id}); KEY = ''; KEYEXP = 0; await load(true); Swal.close(); toast('success', 'Data berhasil dihapus'); }
+  catch (e) { KEY = ''; KEYEXP = 0; Swal.fire('Gagal menghapus', e.message, 'error'); }
 }
 
 if (document.fonts) document.fonts.ready.then(() => relayout());

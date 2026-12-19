@@ -88,6 +88,7 @@ input.q{width:100%;max-width:420px;margin-bottom:16px;padding:10px 14px;border-r
 .pgh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-bottom:2px solid #14532d;padding-bottom:6px;margin-bottom:12px;font-size:13px}
 .pgh b{font:700 18px Fraunces,serif}
 @media print{
+  html,body{background:#fff!important}
   body>*:not(#print){display:none!important}
   #print.prep{position:static!important;left:auto!important;width:auto!important}
   .pg{break-after:page;page-break-after:always}
@@ -133,6 +134,12 @@ main{display:flex;gap:16px;align-items:flex-start}
 .cpl{align-items:stretch;gap:40px}
 .grp{display:inline-flex;gap:8px;align-items:stretch}
 .pl .hb{fill:var(--bg);stroke:none}.pl .ht{fill:#e11d48;font-size:13px;stroke:none}
+.mn{display:grid;gap:8px;margin-top:6px}.mn .btn{width:100%;text-align:left;padding:11px 14px}
+.rl{margin:6px 0;padding:9px 12px;border-radius:8px;background:#eef3ef;color:#1c2420;text-align:left;font-size:14px;line-height:1.45}
+.rm{margin-top:10px;font-size:13px;color:#555;text-align:left;line-height:1.5}
+.tb2{width:100%;border-collapse:collapse;font-size:10.5px;color:#111}
+.tb2 th,.tb2 td{border:1px solid #9aa;padding:4px 6px;text-align:left;vertical-align:top;word-break:break-word}
+.tb2 th{background:#e3ece5}.tb2 tr{break-inside:avoid}.tb2 thead{display:table-header-group}
 .acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px}
 .swal2-popup{font-family:Inter,system-ui,sans-serif}
 </style>
@@ -141,7 +148,8 @@ main{display:flex;gap:16px;align-items:flex-start}
 <header>
   <h1>Silsilah Keluarga<small id="stat"></small></h1>
   <button class="btn o" id="sb" onclick="toggleSide()">☰ Daftar</button>
-  <button class="btn o" onclick="printDlg()">Cetak</button>
+  <button class="btn o" onclick="relDlg()">Hubungan</button>
+  <button class="btn o" onclick="toolsDlg()">Cetak/Ekspor</button>
   <button class="btn" onclick="openForm()">+ Anggota</button>
 </header>
 <main>
@@ -271,8 +279,8 @@ function node(p, seen, o, X) {   // o (opsional): batas generasi untuk cetak {d,
   return `<li>${ab}<div class="fam">${cols.map(([x, ks, aw], i) => col(x, ks, i === 0, aw)).join('')}</div></li>`;
 }
 
-function alignLines() {  // garis induk selalu tersambung ke kartu keturunan; jarak garis seragam
-  document.querySelectorAll('.tree li').forEach(li => {
+function alignLines(root) {  // garis induk selalu tersambung ke kartu keturunan; jarak garis seragam
+  (root || document).querySelectorAll('.tree li').forEach(li => {
     const e = li.querySelector(':scope > .cp > .c[data-e], :scope > .fam > .wc.head > .cw > .c[data-e]');
     if (!e) return;
     const lr = li.getBoundingClientRect(), r = e.getBoundingClientRect();
@@ -396,8 +404,8 @@ function pedBody(id, seen) {
   const low = sibs.map(k => node(k, seen, undefined, k.id === id ? {} : {nokids: true, note: rel(k, p)})).join('');
   return {top: (F || M) ? up(F, M, 'low', 0) : '', low};
 }
-function drawPed() {   // garis leluhur: kurung pernikahan (♥) di bawah kartu, lalu siku membulat ke anak-anak (diukur pada skala 1)
-  const t = $('.tree'), svg = t && t.querySelector('svg.pl'); if (!svg) return;
+function drawPed(tt) {   // garis leluhur: kurung pernikahan (♥) di bawah kartu, lalu siku membulat ke anak-anak (diukur pada skala 1)
+  const t = tt || $('.tree'), svg = t && t.querySelector('svg.pl'); if (!svg) return;
   const tr = t.getBoundingClientRect(), R = c => c.getBoundingClientRect(), X = v => v - tr.left, Y = v => v - tr.top;
   const elbow = (sx, sy, ex, ey, my) => {
     if (Math.abs(ex - sx) < 1) return `M${X(sx)} ${Y(sy)}V${Y(ey)}`;
@@ -449,7 +457,7 @@ function render() {
   const seen = new Set();
   const ped = PED && by(PED), foc = !ped && FOCUS && by(FOCUS);
   const roots = D.filter(p => !p.ayah_id && !p.ibu_id && !unit(p).some(x => x.ayah_id || x.ibu_id)).sort(ord);
-  const bar = ped ? `<span style="align-self:center;font-size:13px">Silsilah <b>${esc(ped.nama)}</b></span><button class="btn sm" onclick="showPed('')">Pohon besar</button><button class="btn o sm" onclick="PSIB=!PSIB;render()">Saudara leluhur: ${PSIB ? 'tampil' : 'sembunyi'}</button>`
+  const bar = ped ? `<span style="align-self:center;font-size:13px">Silsilah <b>${esc(ped.nama)}</b></span><button class="btn sm" onclick="showPed('')">Pohon besar</button><button class="btn o sm" onclick="printPedDlg(PED)">Cetak silsilah</button><button class="btn o sm" onclick="PSIB=!PSIB;render()">Saudara leluhur: ${PSIB ? 'tampil' : 'sembunyi'}</button>`
     : foc ? `<span style="align-self:center;font-size:13px">Cabang <b>${esc(foc.nama)}</b></span><button class="btn sm" onclick="setFocus('')">Tampilkan semua</button>` : '';
   const pd = ped ? pedBody(PED, seen) : null;
   const body = ped ? pd.low : foc ? node(foc, seen) : roots.map(r => seen.has(r.id) ? '' : node(headOf(unit(r)), seen)).join('');
@@ -483,7 +491,7 @@ function detail(id) {
   Swal.fire({
     title: esc(p.nama), showConfirmButton: false, showCloseButton: true,
     html: `<div style="text-align:left">${row('Jenis kelamin', p.gender === 'P' ? 'Perempuan' : 'Laki-laki')}${row('Lahir', p.lahir)}${row('Wafat', p.wafat)}${row('Ayah', f && f.nama)}${row('Ibu', m && m.nama)}${row('Pasangan', s.map(x => x.nama).join(', '))}${row('Anak', anak.map(k => k.nama).join(', '))}${row('Catatan', p.catatan)}</div>
-    <div class="acts"><button class="btn" onclick="Swal.close();showPed('${id}')">Lihat pohon</button><button class="btn o" onclick="Swal.close();edit('${id}')">Ubah</button><button class="btn o" onclick="Swal.close();addChild('${id}')">Tambah anak</button>${split(p.pasangan_id).length > 1 || anak.length > 1 ? `<button class="btn o" onclick="Swal.close();orderDlg('${id}')">Atur urutan</button>` : ''}<button class="btn o" onclick="Swal.close();goto('${id}')">Posisi di pohon besar</button>${anak.length ? `<button class="btn o" onclick="Swal.close();setFocus('${id}')">Lihat cabang ini</button>` : ''}<button class="btn r" onclick="Swal.close();del('${id}')">Hapus</button></div>`
+    <div class="acts"><button class="btn" onclick="Swal.close();showPed('${id}')">Lihat pohon</button><button class="btn o" onclick="Swal.close();edit('${id}')">Ubah</button><button class="btn o" onclick="Swal.close();addChild('${id}')">Tambah anak</button>${split(p.pasangan_id).length > 1 || anak.length > 1 ? `<button class="btn o" onclick="Swal.close();orderDlg('${id}')">Atur urutan</button>` : ''}<button class="btn o" onclick="Swal.close();goto('${id}')">Posisi di pohon besar</button><button class="btn o" onclick="Swal.close();relDlg('${id}')">Cek hubungan</button>${anak.length ? `<button class="btn o" onclick="Swal.close();setFocus('${id}')">Lihat cabang ini</button>` : ''}<button class="btn r" onclick="Swal.close();del('${id}')">Hapus</button></div>`
   });
 }
 const edit = id => openForm(by(id));
@@ -543,6 +551,202 @@ function doPrint({root, max, paper, orient}) {
   setTimeout(() => window.print(), 150);
 }
 window.addEventListener('afterprint', () => { const pr = $('#print'); pr.classList.remove('prep'); pr.innerHTML = ''; });
+
+/* ---------- Pencetakan umum ---------- */
+function pageSetup(paper, orient) {
+  const PAPER = {A4: [297, 210], A3: [420, 297], A5: [210, 148]};
+  let [w, hh] = PAPER[paper]; if (orient === 'P') [w, hh] = [hh, w];
+  const M = 10, mm = 3.7795;
+  return {availW: (w - 2 * M) * mm, availH: (hh - 2 * M) * mm - 60, M};
+}
+function startPrint(paper, orient, fit) {
+  const pr = $('#print'), {availW, availH, M} = pageSetup(paper, orient);
+  pr.style.setProperty('--pw', availW + 'px'); pr.classList.add('prep');
+  let st = $('#pgst'); if (!st) { st = document.createElement('style'); st.id = 'pgst'; document.head.appendChild(st); }
+  st.textContent = `@page{size:${paper} ${orient === 'P' ? 'portrait' : 'landscape'};margin:${M}mm}`;
+  if (fit) {
+    alignLines(pr);
+    pr.querySelectorAll('.tree.ped').forEach(t => drawPed(t));   // ukur garis pada skala 1, baru perkecil
+    pr.querySelectorAll('.tree').forEach(t => { const sc = Math.min(1, availW / t.offsetWidth, availH / t.offsetHeight); if (sc < 1) t.style.zoom = sc; });
+  }
+  setTimeout(() => window.print(), 150);
+}
+const selHtml = (id, arr, v) => `<select id="${id}">${arr.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+const PAPERS = [['A4', 'A4'], ['A3', 'A3'], ['A5', 'A5']];
+
+function toolsDlg() {
+  Swal.fire({title: 'Cetak & Ekspor', showConfirmButton: false, showCloseButton: true, html: `<div class="mn">
+    <button class="btn o" onclick="Swal.close();printDlg()">🖨️ Cetak per cabang (PDF)</button>
+    <button class="btn o" onclick="Swal.close();printPedDlg(PED)">🖨️ Cetak silsilah satu orang (PDF)</button>
+    <button class="btn o" onclick="Swal.close();exportXlsx()">📊 Ekspor daftar ke Excel (.xlsx)</button>
+    <button class="btn o" onclick="Swal.close();exportPdfDlg()">📄 Ekspor daftar ke PDF</button></div>`});
+}
+
+/* ---------- Cetak silsilah satu orang ---------- */
+async function printPedDlg(id0) {
+  if (!D.length) return toast('info', 'Belum ada data untuk dicetak');
+  const cur = id0 || PED || D[0].id;
+  const opts = D.slice().sort((a, b) => a.nama.localeCompare(b.nama)).map(p => `<option value="${p.id}"${p.id === cur ? ' selected' : ''}>${esc(p.nama)}</option>`).join('');
+  const { value: v } = await Swal.fire({
+    title: 'Cetak silsilah satu orang', width: 520, showCancelButton: true, confirmButtonText: 'Cetak / Simpan PDF', cancelButtonText: 'Batal', focusConfirm: false,
+    html: `<div class="f"><div class="w"><label>Nama</label><select id="pq">${opts}</select></div>
+      <div><label>Ukuran kertas</label>${selHtml('pp', PAPERS)}</div>
+      <div><label>Orientasi</label>${selHtml('po', [['L', 'Lanskap'], ['P', 'Potret']])}</div></div>
+      <p style="font-size:12px;color:#666;text-align:left">Berisi leluhur, saudara, pasangan, dan keturunan dalam satu halaman. Pakai A3 bila terlalu rapat.</p>`,
+    preConfirm: () => ({id: $('#pq').value, paper: $('#pp').value, orient: $('#po').value})
+  });
+  if (v) doPrintPed(v);
+}
+function doPrintPed({id, paper, orient}) {
+  const p = by(id), pd = pedBody(id, new Set()), pr = $('#print');
+  pr.innerHTML = `<section class="pg"><div class="pgh"><b>Silsilah ${esc(p.nama)}</b><span>leluhur · saudara · pasangan · keturunan</span></div><div class="pgb"><div class="tree ped">${pd.top ? '<div class="pedtop">' + pd.top + '</div>' : ''}<ul>${pd.low}</ul><svg class="pl"></svg></div></div></section>`;
+  const me = pr.querySelector(`.c[data-pid="${id}"]:not(.ref)`); if (me) me.classList.add('me');
+  startPrint(paper, orient, true);
+}
+
+/* ---------- Ekspor daftar (Excel / PDF) ---------- */
+function numbering() {   // nomor silsilah seperti buku: 1, 1.1, 1.1.2 ... ; pasangan yang masuk diberi tanda +
+  const home = k => by(k.ayah_id) || by(k.ibu_id), order = [], no = {}, gen = {};
+  const kidsOf = p => { const ids = [p.id, ...spouses(p).filter(s => !isRef(s)).map(s => s.id)]; return D.filter(k => { const f = home(k); return f && ids.includes(f.id); }).sort(ord); };
+  const walk = (p, label, g) => {
+    if (no[p.id]) return;
+    no[p.id] = label; gen[p.id] = g; order.push(p);
+    const sp = spouses(p).filter(s => !isRef(s) && !no[s.id]);
+    sp.forEach((s, i) => { no[s.id] = label + '+' + (sp.length > 1 ? i + 1 : ''); gen[s.id] = g; order.push(s); });
+    kidsOf(p).forEach((k, i) => walk(k, label + '.' + (i + 1), g + 1));
+  };
+  let n = 0;
+  D.filter(p => !p.ayah_id && !p.ibu_id && !unit(p).some(x => x.ayah_id || x.ibu_id)).sort(ord).forEach(r => { const hd = headOf(unit(r)); if (!no[hd.id]) walk(hd, String(++n), 1); });
+  D.forEach(p => { if (!no[p.id]) { no[p.id] = '?'; gen[p.id] = ''; order.push(p); } });
+  return {order, no, gen};
+}
+function exportRows() {
+  const {order, no, gen} = numbering(), nm = id => (by(id) || {}).nama || '';
+  const head = ['No. Silsilah', 'Generasi', 'Nama', 'Jenis Kelamin', 'Lahir', 'Wafat', 'Ayah', 'Ibu', 'Pasangan', 'Anak', 'Catatan'];
+  const rows = order.map(p => [no[p.id], gen[p.id], p.nama, p.gender === 'P' ? 'Perempuan' : 'Laki-laki', p.lahir || '', p.wafat || '', nm(p.ayah_id), nm(p.ibu_id),
+    spouses(p).map(s => s.nama).join(', '), D.filter(k => k.ayah_id === p.id || k.ibu_id === p.id).sort(ord).map(k => k.nama).join(', '), p.catatan || '']);
+  return {head, rows};
+}
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('gagal memuat')); document.head.appendChild(s); });
+function download(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+async function exportXlsx() {
+  if (!D.length) return toast('info', 'Belum ada data untuk diekspor');
+  const {head, rows} = exportRows();
+  busy('Menyiapkan Excel…');
+  try {
+    if (!window.XLSX) await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+    const ws = XLSX.utils.aoa_to_sheet([head, ...rows]);
+    ws['!cols'] = [11, 9, 28, 13, 12, 12, 22, 22, 32, 44, 30].map(wch => ({wch}));
+    ws['!autofilter'] = {ref: XLSX.utils.encode_range({s: {r: 0, c: 0}, e: {r: rows.length, c: head.length - 1}})};
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Silsilah');
+    XLSX.writeFile(wb, 'silsilah-keluarga.xlsx');
+    Swal.close(); toast('success', 'File Excel berhasil dibuat');
+  } catch (e) {   // tanpa internet ke pustaka Excel: simpan CSV yang tetap bisa dibuka di Excel
+    const q = (c, i) => '"' + (i === 0 ? '="' + c + '"' : String(c ?? '')).replace(/"/g, '""') + '"';
+    download('silsilah-keluarga.csv', new Blob(['\ufeff' + [head, ...rows].map(r => r.map(q).join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'}));
+    Swal.close(); toast('warning', 'Disimpan sebagai CSV (bisa dibuka di Excel)');
+  }
+}
+async function exportPdfDlg() {
+  if (!D.length) return toast('info', 'Belum ada data untuk diekspor');
+  const { value: v } = await Swal.fire({
+    title: 'Ekspor daftar ke PDF', width: 480, showCancelButton: true, confirmButtonText: 'Cetak / Simpan PDF', cancelButtonText: 'Batal', focusConfirm: false,
+    html: `<div class="f"><div>${'<label>Ukuran kertas</label>' + selHtml('pp', PAPERS)}</div><div><label>Orientasi</label>${selHtml('po', [['L', 'Lanskap'], ['P', 'Potret']])}</div></div>
+      <p style="font-size:12px;color:#666;text-align:left">Tabel seluruh anggota dengan nomor silsilah, urut seperti buku. Pilih "Save as PDF" di jendela cetak.</p>`,
+    preConfirm: () => ({paper: $('#pp').value, orient: $('#po').value})
+  });
+  if (!v) return;
+  const {head, rows} = exportRows(), pr = $('#print');
+  pr.innerHTML = `<section class="pg"><div class="pgh"><b>Daftar Silsilah Keluarga</b><span>${D.length} anggota · ${new Date().toLocaleDateString('id-ID', {day: 'numeric', month: 'long', year: 'numeric'})}</span></div><table class="tb2"><thead><tr>${head.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`;
+  startPrint(v.paper, v.orient, false);
+}
+
+/* ---------- Cek hubungan ---------- */
+const UPN = ['', 'orang tua', 'kakek/nenek', 'buyut', 'canggah', 'wareng', 'udeg-udeg'];
+const DOWNN = ['', 'anak', 'cucu', 'cicit', 'canggah', 'wareng', 'udeg-udeg'];
+const kali = k => ['', 'satu', 'dua', 'tiga', 'empat', 'lima'][k] || k;
+const parentsOf = x => [by(x.ayah_id), by(x.ibu_id)].filter(Boolean);
+function ancs(x) {   // leluhur beserta jarak generasi dan jalurnya
+  const m = new Map([[x.id, {d: 0, prev: null}]]); let fr = [x];
+  for (let d = 1; fr.length && d <= 30; d++) { const nx = []; fr.forEach(y => parentsOf(y).forEach(q => { if (!m.has(q.id)) { m.set(q.id, {d, prev: y.id}); nx.push(q); } })); fr = nx; }
+  return m;
+}
+function blood(A, B) {   // hubungan darah terdekat (lewat leluhur bersama), atau null
+  const ma = ancs(A), mb = ancs(B); let best = null, all = [];
+  ma.forEach((va, id) => { if (mb.has(id)) { const s = va.d + mb.get(id).d; if (!best || s < best) { best = s; all = []; } if (s === best) all.push({id, dA: va.d, dB: mb.get(id).d}); } });
+  if (!all.length) return null;
+  all.sort((x, y) => Math.abs(x.dA - x.dB) - Math.abs(y.dA - y.dB));
+  return {dA: all[0].dA, dB: all[0].dB, common: all, ma, mb};
+}
+function term(dA, dB, A, B) {   // kalimat: "A adalah ... B"
+  const g = A.gender, S = t => (an, bn) => `${an} adalah ${t} dari ${bn}`;
+  if (dA === 0) return S(dB === 1 ? (g === 'P' ? 'ibu' : 'ayah') : dB === 2 ? (g === 'P' ? 'nenek' : 'kakek') : (UPN[dB] || `leluhur ${dB} generasi di atas`));
+  if (dB === 0) return S(dA === 1 ? (g === 'P' ? 'anak perempuan' : 'anak laki-laki') : (DOWNN[dA] || `keturunan ${dA} generasi`));
+  if (dA === 1 && dB === 1) {
+    const pa = parentsOf(A).map(x => x.id), pb = parentsOf(B).map(x => x.id), sh = pa.filter(x => pb.includes(x)).length;
+    const kind = sh >= 2 ? 'kandung' : (A.ayah_id && A.ayah_id === B.ayah_id ? 'seayah' : 'seibu');
+    const x = parseInt(A.urutan), y = parseInt(B.urutan);
+    return S(`${(x && y && x !== y) ? (x < y ? 'kakak' : 'adik') : 'saudara'} ${kind}`);
+  }
+  if (dA === 1) return S(dB === 2 ? (g === 'P' ? 'bibi' : 'paman') + ' (saudara orang tua)' : 'saudara ' + (UPN[dB - 1] || 'leluhur'));
+  if (dB === 1) return S(dA === 2 ? 'keponakan' : (DOWNN[dA - 1] || 'keturunan') + ' keponakan');
+  const k = Math.min(dA, dB) - 1, m = Math.abs(dA - dB), sp = `sepupu ${kali(k)} kali`;
+  if (m === 0) return S(sp);
+  return dA < dB ? (an, bn) => `${an} adalah ${sp} dari ${UPN[m] || 'leluhur'} ${bn}` : (an, bn) => `${an} adalah ${DOWNN[m] || 'keturunan'} dari sepupu ${bn} (${sp})`;
+}
+function marriage(A, B) {   // hubungan lewat pernikahan: A relatif terhadap B
+  const out = [], sp = x => spouses(x), bl = blood(A, B);   // bl: bila sudah sedarah, baris turunan lewat pasangan tidak perlu
+  if (sp(A).some(s => s.id === B.id)) out.push(`${A.nama} adalah ${A.gender === 'P' ? 'istri' : 'suami'} dari ${B.nama}`);
+  sp(B).forEach(s => {   // lewat pasangan B
+    if (s.id === A.id) return;
+    const r = blood(A, s); if (!r) return;
+    if (r.dA === 0 && r.dB === 1) out.push(`${A.nama} adalah mertua dari ${B.nama}`);
+    else if (r.dA === 1 && r.dB === 1) out.push(`${A.nama} adalah ipar dari ${B.nama}`);
+    else if (r.dA === 1 && r.dB === 0) { if (A.ayah_id !== B.id && A.ibu_id !== B.id) out.push(`${A.nama} adalah anak tiri dari ${B.nama}`); }
+    else if (!bl) out.push(`${term(r.dA, r.dB, A, s)(A.nama, s.nama)} (pasangan ${B.nama})`);
+  });
+  sp(A).forEach(s => {   // lewat pasangan A
+    if (s.id === B.id) return;
+    const r = blood(s, B); if (!r) return;
+    if (r.dA === 0 && r.dB === 1) { if (B.ayah_id !== A.id && B.ibu_id !== A.id) out.push(`${A.nama} adalah ${A.gender === 'P' ? 'ibu' : 'ayah'} tiri dari ${B.nama}`); }
+    else if (r.dA === 1 && r.dB === 0) out.push(`${A.nama} adalah menantu dari ${B.nama}`);
+    else if (r.dA === 1 && r.dB === 1) out.push(`${A.nama} adalah ipar dari ${B.nama}`);
+    else if (!bl) out.push(`${A.nama} adalah ${A.gender === 'P' ? 'istri' : 'suami'} dari ${s.nama}; ${term(r.dA, r.dB, s, B)(s.nama, B.nama)}`);
+  });
+  return out;
+}
+function relationOf(A, B) {
+  if (A.id === B.id) return {lines: ['Ini orang yang sama.'], extra: []};
+  const r = blood(A, B), lines = [], extra = [];
+  if (r) {
+    lines.push(term(r.dA, r.dB, A, B)(A.nama, B.nama), term(r.dB, r.dA, B, A)(B.nama, A.nama));
+    const chain = (m, id) => { const a = []; let cur = id; while (cur) { a.push(by(cur).nama); cur = m.get(cur).prev; } return a; };   // leluhur → orang
+    const c = r.common[0];
+    if (r.dA === 0) extra.push('Jalur: ' + chain(r.mb, c.id).join(' → '));
+    else if (r.dB === 0) extra.push('Jalur: ' + chain(r.ma, c.id).join(' → '));
+    else {
+      extra.push('Leluhur bersama terdekat: ' + r.common.slice(0, 4).map(x => by(x.id).nama).join(' & ') + ` (${r.dA} generasi di atas ${A.nama}, ${r.dB} generasi di atas ${B.nama})`);
+      extra.push(`Jalur ${A.nama}: ` + chain(r.ma, c.id).reverse().join(' → '));
+      extra.push(`Jalur ${B.nama}: ` + chain(r.mb, c.id).reverse().join(' → '));
+    }
+  }
+  [...marriage(A, B), ...marriage(B, A)].forEach(x => lines.push(x));
+  return {lines: [...new Set(lines)], extra};
+}
+async function relDlg(a, b) {
+  if (D.length < 2) return toast('info', 'Perlu minimal dua anggota');
+  const nm = p => { const f = by(p.ayah_id) || by(p.ibu_id); return esc(p.nama) + (f ? ` (${p.gender === 'P' ? 'binti' : 'bin'} ${esc(f.nama)})` : ''); };
+  const opts = sel => '<option value="">— pilih nama —</option>' + D.slice().sort((x, y) => x.nama.localeCompare(y.nama)).map(p => `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${nm(p)}</option>`).join('');
+  const r = await Swal.fire({title: 'Cek hubungan', width: 520, showCancelButton: true, confirmButtonText: 'Cek hubungan', cancelButtonText: 'Batal', focusConfirm: false,
+    html: `<div class="f"><div class="w"><label>Orang pertama</label><select id="ra">${opts(a)}</select></div><div class="w"><label>Orang kedua</label><select id="rb">${opts(b)}</select></div></div>`,
+    preConfirm: () => { const x = $('#ra').value, y = $('#rb').value; if (!x || !y) { Swal.showValidationMessage('Pilih dua nama'); return false; } return {x, y}; }});
+  if (!r.isConfirmed) return;
+  const A = by(r.value.x), B = by(r.value.y), res = relationOf(A, B);
+  const body = res.lines.length ? res.lines.map(l => `<div class="rl">${esc(l)}</div>`).join('') + res.extra.map(l => `<div class="rm">${esc(l)}</div>`).join('')
+    : `<div class="rl">Hubungan keluarga tidak ditemukan dari data yang ada.</div><div class="rm">Periksa apakah leluhur kedua orang ini sudah tercatat (kolom ayah dan ibu).</div>`;
+  const o = await Swal.fire({title: `${esc(A.nama)} & ${esc(B.nama)}`, html: body, width: 560, showDenyButton: true, denyButtonText: 'Cek lagi', confirmButtonText: 'Tutup'});
+  if (o.isDenied) relDlg(A.id, B.id);
+}
 
 /* ---------- Atur urutan ---------- */
 function mv(b, d) {
